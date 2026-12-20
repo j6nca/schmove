@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3 uid="uid://dsonacup27li4"]
+[gd_scene load_steps=8 format=3 uid="uid://dsonacup27li4"]
 
 [ext_resource type="Script" path="res://scripts/satchel.gd" id="1_i4atl"]
 [ext_resource type="Texture2D" uid="uid://g5tvgqgur6ht" path="res://assets/sprites/satchel.png" id="2_5efio"]
@@ -61,10 +61,8 @@ _data = {
 "idle": SubResource("Animation_lsym1")
 }
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_kl3nd"]
-radius = 18.0
 
-[node name="Satchel" type="RigidBody2D"]
+[node name="Satchel" type="CharacterBody2D"]
 collision_layer = 0
 collision_mask = 0
 script = ExtResource("1_i4atl")
@@ -77,22 +75,8 @@ vframes = 2
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D_4n67e")
 
-[node name="Self_Detonate_Timer" type="Timer" parent="."]
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="."]
 libraries = {
 "": SubResource("AnimationLibrary_ag4ku")
 }
-
-[node name="RayCast2D" type="RayCast2D" parent="."]
-
-[node name="Explosion_Area" type="Area2D" parent="."]
-collision_layer = 0
-collision_mask = 0
-
-[node name="Explosion_Shape" type="CollisionShape2D" parent="Explosion_Area"]
-shape = SubResource("CircleShape2D_kl3nd")
-
-[connection signal="timeout" from="Self_Detonate_Timer" to="." method="_on_self_detonate_timer_timeout"]
-[connection signal="body_entered" from="Explosion_Area" to="." method="_on_explosion_area_body_entered"]
-[connection signal="body_exited" from="Explosion_Area" to="." method="_on_explosion_area_body_exited"]

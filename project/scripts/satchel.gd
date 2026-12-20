@@ -1,85 +1,82 @@
-extends RigidBody2D
+extends CharacterBody2D
 
-@onready var detonate_timer : Timer = $Self_Detonate_Timer
-@onready var animation_player : AnimationPlayer = $AnimationPlayer
-@onready var sprite : Sprite2D = $Sprite2D
-@onready var explosion_area : Area2D = $Explosion_Area
-@onready var explosion_shape : CollisionShape2D = $Explosion_Area/Explosion_Shape
-@onready var raycast : RayCast2D = $RayCast2D
-@onready var shader = preload("res://assets/shaders/entity.gdshader")
-var gravity = ProjectSettings.get_setting("physics/2d/default_gravity") * 0.1
-var velocity = Vector2.ZERO
-var explosion_strength = BASE_EXPLOSION_STRENGTH
-var in_player_vicinity = false
-var in_player_los = false
-
-const BASE_THROW_SPEED = 150
-const BASE_TIME_TO_DETONATE = 3
-const BASE_OUTLINE = Vector4(0.2, 0.2, 0.2, 1.0)
-const BASE_EXPLOSION_STRENGTH = 50.0
-const BASE_EXPLOSION_RADIUS = 25
- 
+const RADIUS = 36.0
+const AIR_GRACE = 4.0 / 60.0
+const MAX_OVERSHOOT = 8.0
+var grace_left := 0.0
+var player
+var stuck := false
+var spent := false
+var fuse := 3.0
 
 func _ready():
-	# Add satchel instances to a group - there should only be one at a time
-	add_to_group("satchels")
-	# Set base constants
-	velocity = BASE_THROW_SPEED * velocity
-	# Set collision data
-	set_collision_layer_value(3, true)
-	set_collision_mask_value(1, true)
-	explosion_area.set_collision_mask_value(2, true)
-	# Set explosion radius
-	var shape = CircleShape2D.new()
-	shape.radius = BASE_EXPLOSION_RADIUS
-	explosion_shape.shape = shape
-	# Set animation
-	animation_player.play("idle")
-	# Set timer
-	detonate_timer.wait_time = BASE_TIME_TO_DETONATE
-	detonate_timer.start()
-	# Set shaders
-	sprite.material = ShaderMaterial.new()
-	sprite.material.shader = shader
-	sprite.material.set_shader_parameter("color", BASE_OUTLINE)
+	collision_layer = 4
+	collision_mask = 1
+	$AnimationPlayer.play("idle")
 
 func _physics_process(delta):
-	velocity.y += gravity * delta
-	move_and_collide(velocity * delta)
-	raycast.set_target_position(get_parent().get_node("Player").position - position)
-	if raycast.is_colliding():
-		in_player_los = false
+	if not stuck:
+		velocity.y += 380 * delta
+		stuck = move_and_collide(velocity * delta) != null
+	# Only a clear, overlapping blast can start the brief late-input window.
+	if not clear_path():
+		grace_left = 0
+	elif body_distance() <= RADIUS:
+		grace_left = AIR_GRACE
 	else:
-		in_player_los = true
-		
-	
+		grace_left = maxf(0, grace_left - delta)
+	fuse -= delta
+	queue_redraw()
+	if fuse <= 0:
+		detonate()
+
+func body_distance() -> float:
+	var collider: CollisionShape2D = player.get_node("CollisionShape2D")
+	var half_size: Vector2 = collider.shape.size * 0.5
+	var local = collider.to_local(global_position)
+	var nearest = collider.to_global(local.clamp(-half_size, half_size))
+	return global_position.distance_to(nearest)
+
+func clear_path() -> bool:
+	var ray = PhysicsRayQueryParameters2D.create(global_position, player.global_position, 1)
+	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
+
+func reachable() -> bool:
+	var distance = body_distance()
+	var late = not player.is_on_floor() and grace_left > 0.00001 and distance <= RADIUS + MAX_OVERSHOOT
+	return (distance <= RADIUS or late) and clear_path()
+
+func impulse() -> Vector2:
+	var offset = player.global_position - global_position
+	# Smooth out tiny aiming errors when throwing straight down.
+	var side = clampf(offset.x / 16.0, -1, 1)
+	if offset.y < 0:
+		return player.with_momentum(Vector2(285 * side, -345 + 35 * abs(side)))
+	return player.with_momentum(offset.normalized() * 310)
+
+func _draw():
+	if spent:
+		return
+	var valid = reachable()
+	var ink = Color("70ffce") if valid else Color("ff826b")
+	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 64, Color(ink, 0.6), 0.8)
+	draw_arc(Vector2.ZERO, 9, -PI/2, TAU * fuse/3 - PI/2, 40, ink, 1)
+	if valid:
+		var start = player.global_position - global_position
+		for i in range(1, 8):
+			var t = i * 0.05
+			draw_circle(start + impulse() * t + Vector2.DOWN * 490 * t*t, 1.2, ink)
+
 func detonate():
-	#detonate logic here
-	remove_from_group("satchels")
-	var player_pos = get_parent().get_node("Player").global_position
-	var explosion_vector = (player_pos - global_position).normalized()
-	explosion_vector = Vector2(explosion_vector.x * 10, explosion_vector.y)
-	# print("satchel: ", global_position)
-	# print("player: ", player_pos)
-	#print("resulting", explosion_vector)
-	print(in_player_vicinity)
-	if in_player_vicinity and in_player_los:
-		get_parent().get_node("Player").set_explosion(explosion_vector * explosion_strength)
-		
-	animation_player.play("explosion")
-	await animation_player.animation_finished
+	if spent:
+		return
+	spent = true
+	set_physics_process(false)
+	queue_redraw()
+	player.live = null
+	player.feedback.emit("blast",global_position)
+	if reachable():
+		player.launch(impulse())
+	$AnimationPlayer.play("explosion")
+	await $AnimationPlayer.animation_finished
 	queue_free()
-
-func _on_self_detonate_timer_timeout():
-	detonate()
-
-
-func _on_explosion_area_body_entered(body):
-	print(body.name)
-	if body.name == "Player":
-		in_player_vicinity = true
-
-
-func _on_explosion_area_body_exited(body):
-	if body.name == "Player":
-		in_player_vicinity = false

@@ -1,110 +1,161 @@
 extends CharacterBody2D
 
+const SATCHEL = preload("res://scenes/satchel.tscn")
+const SPEED = 100.0
+const GRAVITY = 980.0
+var satchels_enabled := true
+var ladder := Rect2()
+var climbing := false
+var live: CharacterBody2D
+var boosted := false
+var throw_requested := false
+var jump_requested := false
 
-const BASE_SPEED = 100.0
-const BASE_JUMP_VELOCITY = -200.0
-const BASE_SLIME_CHARGES = BASE_MAX_CHARGES
-const BASE_OUTLINE = Vector4(0.2, 0.2, 0.2, 1.0)
-const BASE_MAX_CHARGES = 102
-const BASE_LIVE_CHARGES = 1
-const BASE_THROW_VELOCITY = Vector2(10,0)
-
-@onready var animation_tree : AnimationTree = $AnimationTree
-@onready var sprite : Sprite2D = $Sprite2D
-@onready var shader = preload("res://assets/shaders/entity.gdshader")
-@onready var character : CharacterBody2D = $Player
-@onready var Satchel = preload("res://scenes/satchel.tscn")
-@onready var explosion_timer : Timer = $Explosion_Timer
-@onready var recharge_timer : Timer = $Recharge_Timer
-# Get the gravity from the project settings to be synced with RigidBody nodes.
-var gravity = ProjectSettings.get_setting("physics/2d/default_gravity")
-var last_direction = 1
-var speed = BASE_SPEED
-var jump_velocity = BASE_JUMP_VELOCITY
-var slime_charges = BASE_SLIME_CHARGES
-var max_charges = BASE_MAX_CHARGES
-var base_live_charges = BASE_LIVE_CHARGES
-var available_charges = BASE_MAX_CHARGES
-var explosion = Vector2.ZERO
-
-func set_explosion(force: Vector2):
-	explosion = force
-	explosion_timer.wait_time = 0.1
-	explosion_timer.start()
+var feedback = preload("res://scripts/feedback.gd").new()
+var options := {}
+var grace := 0.0
+var buffer := 0.0
+var jumping := false
+var chained := false
+var wall_lock := 0.0
+var squash := 0.0
+var vine_lock := 0.0
 
 func _ready():
-	add_to_group("player")
-	# Set collision data
-	set_collision_layer_value(2, true)
-	set_collision_mask_value(1, true)
+	add_child(feedback)
+	collision_layer = 2
+	collision_mask = 1
+	$Sprite2D.material = ShaderMaterial.new()
+	$Sprite2D.material.shader = preload("res://assets/shaders/entity.gdshader")
+	$Sprite2D.material.set_shader_parameter("color", Color("222135"))
 
-	# Set shaders
-	sprite.material = ShaderMaterial.new()
-	sprite.material.shader = shader
-	sprite.material.set_shader_parameter("color", BASE_OUTLINE)
-	# Start recharge timer
-	recharge_timer.wait_time = 2
-	recharge_timer.start()
-	
-func update_animation_parameters():
-	if(velocity == Vector2.ZERO):
-		animation_tree["parameters/conditions/idle"] = true
-		animation_tree["parameters/conditions/walk"] = false
-	else:
-		animation_tree["parameters/conditions/idle"] = false
-		animation_tree["parameters/conditions/walk"] = true	
+func _unhandled_input(event):
+	if satchels_enabled and event.is_action_pressed("throw"):
+		throw_requested = true
+	if event.is_action_pressed("ui_accept"):
+		jump_requested = true
 
-func _process(delta):
-	update_animation_parameters()
-	sprite.scale.x = last_direction
-		
+func use_satchel(direction: Vector2):
+	if not satchels_enabled or climbing:
+		return
+	if live:
+		live.detonate()
+	elif not boosted or can_chain():
+		if boosted:
+			chained = true
+		feedback.emit("throw", global_position)
+		live = SATCHEL.instantiate()
+		live.player = self
+		get_parent().add_child(live)
+		live.global_position = global_position
+		live.velocity = direction.normalized() * 180.0
+
+func can_chain() -> bool:
+	return boosted and options.get("chain", false) and not chained
+
+func with_momentum(impulse: Vector2) -> Vector2:
+	if options.get("momentum", false) and impulse.x * velocity.x > 0:
+		impulse.x = clampf(impulse.x + velocity.x * 0.35, -360, 360)
+	return impulse
+
+func launch(impulse: Vector2):
+	grace = 0
+	buffer = 0
+	jumping = false
+	wall_lock = 0
+	squash = -0.13
+	velocity = impulse
+	boosted = true
+
+func climb(delta: float, horizontal: float) -> bool:
+	var vertical = Input.get_axis("move_up", "move_down")
+	if climbing and (jump_requested or (horizontal != 0 and (vertical == 0 or position.y <= ladder.position.y - 7.9))):
+		if horizontal > 0 and position.y <= ladder.position.y - 7.9:
+			position.x = ladder.end.x
+		climbing = false
+		vine_lock = 0.18
+		jumping = jump_requested
+		if jumping:
+			feedback.emit("jump",global_position + Vector2.DOWN*7)
+		velocity.y = -200 if jump_requested else 0
+		jump_requested = false
+		return false
+	if not climbing:
+		if vine_lock > 0 or ladder.size == Vector2.ZERO or vertical == 0 or boosted or live:
+			return false
+		var feet = position.y + 8
+		if abs(position.x - ladder.get_center().x) > ladder.size.x / 2:
+			return false
+		if feet < ladder.position.y - 1 or feet > ladder.end.y + 1:
+			return false
+		if vertical > 0 and feet >= ladder.end.y - 1:
+			return false
+		if vertical < 0 and feet <= ladder.position.y + 0.1 and (is_on_floor() or horizontal != 0):
+			return false
+		climbing = true
+		position.x = ladder.get_center().x
+	velocity = Vector2.ZERO
+	position.y = clampf(position.y + vertical * 80 * delta, ladder.position.y - 8, ladder.end.y - 8)
+	if position.y >= ladder.end.y - 8:
+		climbing = false
+	$AnimationTree["parameters/conditions/idle"] = vertical == 0
+	$AnimationTree["parameters/conditions/walk"] = vertical != 0
+	return true
+
 func _physics_process(delta):
-	if Input.is_action_just_pressed("throw"):
-		satchel()
-	# Add the gravity.
-	if not is_on_floor():
-		velocity.y += gravity * delta
-
-	# Handle Jump.
-	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
-		velocity.y += jump_velocity
-
-	# Get the input direction and handle the movement/deceleration.
-	# As good practice, you should replace UI actions with custom gameplay actions.
+	vine_lock = maxf(0, vine_lock-delta)
+	squash = move_toward(squash, 0, delta*1.6)
+	$Sprite2D.scale = Vector2(1+squash,1-squash)
+	$Sprite2D.position.y = 8*squash
 	var input = Input.get_axis("move_left", "move_right")
-	var direction = sign((get_global_mouse_position() - global_position).x)
-	last_direction = direction
-	velocity.x = input * speed
-	velocity += explosion
-	
+	var was_grounded = is_on_floor() and not climbing
+	if climb(delta, input):
+		buffer = 0
+		grace = 0
+		jumping = false
+		throw_requested = false
+		jump_requested = false
+		return
+	# Keep facing independent of mouse aim and squash animation.
+	if input != 0:
+		$Sprite2D.flip_h = input < 0
+	grace = 0.09 if was_grounded else maxf(0, grace-delta)
+	buffer = 0.1 if jump_requested else maxf(0, buffer-delta)
+	wall_lock = maxf(0,wall_lock-delta)
+	if boosted:
+		velocity.x = move_toward(velocity.x, input * SPEED, 90 * delta)
+	elif wall_lock <= 0:
+		velocity.x = input * SPEED
+	velocity.y += GRAVITY * delta
+	var wall = options.get("wall", false) and is_on_wall() and not was_grounded and not climbing and not boosted
+	if wall and input * get_wall_normal().x < 0:
+		velocity.y = minf(velocity.y,70)
+	if buffer > 0 and (grace > 0 or wall) and not boosted:
+		if wall and grace <= 0:
+			velocity.x = get_wall_normal().x * 155
+			wall_lock = 0.14
+		velocity.y = -200
+		jumping = true
+		grace = 0
+		buffer = 0
+		squash = -0.10
+		feedback.emit("jump",global_position + Vector2.DOWN*7)
+	elif jumping and options.get("variable",false) and not Input.is_action_pressed("ui_accept"):
+		velocity.y = maxf(velocity.y,-100)
+		jumping = false
+	if throw_requested:
+		use_satchel(get_local_mouse_position())
+	throw_requested = false
+	jump_requested = false
+	var fall_speed = velocity.y
 	move_and_slide()
-
-func satchel():
-	# Check if satchel exists, if so, then follow up action is to detonate, else throw satchel
-	# TODO: have an area of effect for satchel vector
-	# TODO: only move player if satchel can see player (ray cast?)
-	var satchels = get_tree().get_nodes_in_group("satchels")
-	if satchels.size() + 1 > base_live_charges:
-		print("satchel exists")
-		for satchel in satchels:
-			satchel.detonate()
-	elif available_charges > 0:
-		print("throwing slime...")
-		var satchel = Satchel.instantiate()
-		get_parent().add_child(satchel)
-		var throw_direction = (get_global_mouse_position() - global_position).normalized()
-		print(throw_direction)
-		satchel.position = Vector2(position.x, position.y)
-		satchel.velocity = satchel.BASE_THROW_SPEED * throw_direction + BASE_THROW_VELOCITY
-		available_charges -= 1
-	
-func _on_explosion_timer_timeout():
-	explosion = Vector2.ZERO
-
-func _on_recharge_timer_timeout():
-	if available_charges < max_charges:
-		print("Charge refilled")
-		available_charges += 1
-	else:
-		print("Charge full")
-	recharge_timer.start() # Replace with function body.
+	if is_on_floor():
+		if not was_grounded and fall_speed > 100:
+			squash = 0.16
+			feedback.emit("land",global_position + Vector2.DOWN*7)
+		boosted = false
+		jumping = false
+		chained = false
+	var walking = abs(velocity.x) > 1
+	$AnimationTree["parameters/conditions/idle"] = not walking
+	$AnimationTree["parameters/conditions/walk"] = walking
