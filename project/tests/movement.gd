@@ -70,7 +70,7 @@ func run():
 		return
 	p.options.chain = true
 	p.use_satchel(Vector2.DOWN)
-	if not check(p.live and p.chained,"extra throw"):
+	if not check(p.live and p.available() == 0,"extra throw"):
 		return
 	p.live.detonate()
 	p.use_satchel(Vector2.DOWN)

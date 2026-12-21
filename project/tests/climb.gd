@@ -34,7 +34,13 @@ func run():
 			return
 	Input.action_press("move_right")
 	for i in 40:
+		var previous = p.position
 		await physics_frame
+		if abs(p.position.x - previous.x) > p.SPEED / 60.0 + 0.1 or abs(p.position.y-232) > 0.2:
+			push_error("Vine exit discontinuity %s -> %s" % [previous, p.position])
+			quit(14)
+			return
+	print("Vine exit ", p.position)
 	if not p.satchels_enabled:
 		quit(6)
 		return
@@ -68,10 +74,10 @@ func run():
 		await physics_frame
 	Input.action_release("move_right")
 	print("Jump ", p.position)
-	for point in [290,486,758]:
+	for point in [291,486,758]:
 		Input.action_press("move_right")
 		for i in 140:
-			if p.position.x >= point - (6 if point == 290 else 17):
+			if p.position.x >= point - (6 if point == 291 else 17):
 				break
 			await physics_frame
 		p.use_satchel(Vector2.DOWN)
@@ -83,7 +89,7 @@ func run():
 		for i in 42:
 			await physics_frame
 		print("Land ",p.position," lesson ",level.lesson)
-		if not p.is_on_floor() or level.lesson != [290,486,758].find(point)+2:
+		if not p.is_on_floor() or level.lesson != [291,486,758].find(point)+2:
 			quit(2)
 			return
 	p.position = Vector2(323,260)
@@ -113,6 +119,15 @@ func run():
 	for i in 5:
 		await physics_frame
 	level._unhandled_input(key)
+	for i in 8:
+		await physics_frame
+	if current_scene.name != "WallGarden":
+		quit(13)
+		return
+	current_scene.hero.position = Vector2(197,127)
+	for i in 6:
+		await physics_frame
+	current_scene._unhandled_input(key)
 	for i in 8:
 		await physics_frame
 	if current_scene.name != "Rooftops":

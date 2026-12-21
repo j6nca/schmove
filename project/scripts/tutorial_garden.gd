@@ -38,6 +38,8 @@ func setup(platforms: Array, stem: Rect2, door: Vector2):
 			sprig.offset = Vector2(8,-8)
 			if kind != "shroom":
 				plants.append(sprig)
+	if vine.size == Vector2.ZERO:
+		return
 	for y in range(248,319,10):
 		var left = y % 20 == 8
 		var leaf = picture("sprout",Vector2(-10 + (-5 if left else 6),y-5),1)
@@ -69,22 +71,26 @@ func _draw():
 		# Reuse the moss, earth and dangling roots from the prototype bank.
 		for x in range(0,int(rect.size.x),80):
 			var width = minf(80,rect.size.x-x)
-			var size = Vector2(width,rect.size.y+2)
+			var size = Vector2(width,minf(96,rect.size.y+2))
 			draw_texture_rect_region(SOIL,Rect2(rect.position+Vector2(x,-2),size),Rect2(Vector2(96,187),size))
+			for y in range(94,int(rect.size.y),72):
+				size.y = minf(72,rect.size.y-y)
+				draw_texture_rect_region(SOIL,Rect2(rect.position+Vector2(x,y),size),Rect2(Vector2(96,208),size))
 		draw_rect(Rect2(rect.position+Vector2(0,rect.size.y-2),Vector2(rect.size.x,2)),INK)
-		if i in [3,4,5]:
+		if vine.size != Vector2.ZERO and i in [3,4,5]:
 			var start = rect.end.x-(47 if i == 3 else 28)
 			draw_rect(Rect2(start,rect.position.y,26,3),GOLD)
 			for x in [2,10,18]:
 				draw_rect(Rect2(start+x,rect.position.y+3,4,2),Color("e88c49"))
 	# Alternating leaves mark the full climbable height.
-	var root = vine.get_center().x
-	draw_rect(Rect2(root-4,vine.position.y-5,8,vine.size.y+5),INK)
-	draw_rect(Rect2(root-3,vine.position.y-5,6,vine.size.y+5),Color("418150"))
-	draw_rect(Rect2(root-2,vine.position.y-5,2,vine.size.y+5),LIME)
-	for y in range(246,320,10):
-		draw_rect(Rect2(root-5,y,10,2),Color("79b94c"))
-	draw_rect(Rect2(root-7,238,17,3),LIME)
+	if vine.size != Vector2.ZERO:
+		var root = vine.get_center().x
+		draw_rect(Rect2(root-4,vine.position.y-5,8,vine.size.y+5),INK)
+		draw_rect(Rect2(root-3,vine.position.y-5,6,vine.size.y+5),Color("418150"))
+		draw_rect(Rect2(root-2,vine.position.y-5,2,vine.size.y+5),LIME)
+		for y in range(246,320,10):
+			draw_rect(Rect2(root-5,y,10,2),Color("79b94c"))
+		draw_rect(Rect2(root-7,238,17,3),LIME)
 	# Rounded garden gate.
 	for inset in [0,2,4]:
 		var radius = 16-inset

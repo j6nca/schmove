@@ -5,6 +5,7 @@ const AIR_GRACE = 4.0 / 60.0
 const MAX_OVERSHOOT = 8.0
 var grace_left := 0.0
 var player
+var throw_wall := 0
 var stuck := false
 var spent := false
 var fuse := 3.0
@@ -50,6 +51,10 @@ func impulse() -> Vector2:
 	var offset = player.global_position - global_position
 	# Smooth out tiny aiming errors when throwing straight down.
 	var side = clampf(offset.x / 16.0, -1, 1)
+	# A throw into the wall starts just two pixels from the hand. Give it
+	# enough outward push to clear the wall, including in the preview.
+	if throw_wall and stuck and player.grip_side == throw_wall and offset.y < 0 and offset.x*throw_wall < 0:
+		side = -throw_wall * 0.58
 	if offset.y < 0:
 		return player.with_momentum(Vector2(285 * side, -345 + 35 * abs(side)))
 	return player.with_momentum(offset.normalized() * 310)
