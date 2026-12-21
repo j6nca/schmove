@@ -41,9 +41,15 @@ func setup(stage_camera: Camera2D, stage_zoom: float):
 	reset.pressed.connect(func(): slider.value = 100)
 	box.add_child(reset)
 	config.load(save_path)
+	# Older builds persisted the temporary extra satchel across runs.
+	if config.has_section_key("movement", "chain"):
+		config.erase_section_key("movement", "chain")
 	var player = get_parent().get_node_or_null("Player")
 	if player:
-		var switches = {"mute":"Mute sounds", "variable":"Variable jump height", "momentum":"Carry launch momentum", "chain":"One extra air satchel", "wall":"Wall slide and jump"}
+		var switches = {"mute":"Mute sounds", "variable":"Variable jump height", "momentum":"Carry launch momentum", "chain":"Extra orb (this attempt)", "wall":"Wall grip and jumps"}
+		if player.force_walls:
+			switches.erase("wall")
+			switches.erase("chain")
 		for key in switches:
 			var button = CheckBox.new()
 			button.text = switches[key]
@@ -61,7 +67,8 @@ func setup(stage_camera: Camera2D, stage_zoom: float):
 	apply_zoom(slider.value)
 
 func set_option(enabled, key, player):
-	config.set_value("movement",key,enabled)
+	if key != "chain":
+		config.set_value("movement",key,enabled)
 	player.options[key] = enabled
 	if key == "mute":
 		player.feedback.muted = enabled

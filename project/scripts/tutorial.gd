@@ -11,11 +11,11 @@ const LEDGES = [
 	Rect2(880,134,170,70), Rect2(310,270,740,50)
 ]
 const LESSONS = [
-	["Satchels unlocked", "Left click to throw. Click again to blast. Jump across to the gold strip."],
+	["Satchels unlocked", "Each mint orb is a throw. Left click to throw, click again to blast. Land to refill."],
 	["Lift off", "Click straight down on gold. Step right a little, then click again."],
 	["Cross the gap", "Throw straight down. Walk right until the dots arc across, then click."],
 	["Commit", "Launch from the lip. Get a full diagonal arc before you detonate."],
-	["Summit", "Walk to the gold doorway to enter the first stage."],
+	["Summit", "Walk to the gold gate for wall practice."],
 	["Recovery", "Stop just short of the left wall. Throw down, hold A and blast up."]
 ]
 @onready var player = $Player
@@ -61,7 +61,7 @@ func _ready():
 
 func _unhandled_input(event):
 	if event.is_action_pressed("interact") and at_exit():
-		get_tree().change_scene_to_file("res://scenes/rooftops.tscn")
+		get_tree().change_scene_to_file("res://scenes/wall_garden.tscn")
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_R:
 		get_tree().reload_current_scene()
@@ -100,12 +100,12 @@ func _physics_process(delta):
 		hud.text = "SCHMOVE     /     Movement" + "\n" + hint
 		return
 	if at_exit():
-		hud.text = "TUTORIAL COMPLETE\n[E]   Enter Stage 01   /   Rooftops"
+		hud.text = "GARDEN ASCENT\n[E]   Wall practice"
 		return
 	var heading = "SCHMOVE     /     %s     %s" % [("0"+str(lesson+1)) if lesson < 5 else "↩", LESSONS[lesson][0]]
 	var state = "READY"
 	if player.live:
 		state = ("CLICK TO BLAST" if player.live.reachable() else "OUT OF REACH") + "   %.1fs" % player.live.fuse
-	elif player.boosted:
-		state = "AIR THROW READY" if player.can_chain() else "LAND TO REARM"
+	elif player.available() == 0:
+		state = "LAND TO REARM"
 	hud.text = heading + "          ·          " + state + "\n" + LESSONS[lesson][1]
